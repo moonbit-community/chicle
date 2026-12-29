@@ -1,0 +1,79 @@
+----
+import {
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/env",
+  "moonbitlang/core/path",
+}
+----
+
+///|
+async fn find_root_dir() -> @path.Path {
+  for dir = @path.Path(@fs.realpath(".")) {
+    if @fs.exists(dir.join("moon.mod").to_string()) &&
+      @fs.exists(dir.join("site").join("index.html").to_string()) {
+      break dir
+    }
+    let parent = dir.dirname()
+    if parent == dir {
+      fail(
+        "Could not locate repository root containing moon.mod and site/index.html",
+      )
+    }
+    continue parent
+  }
+}
+
+///|
+async fn copy_file(src : @path.Path, dst : @path.Path) -> Unit {
+  let content = @fs.read_binary(src.to_string())
+  @fs.write_binary(dst.to_string(), content, create_mode=CreateOrTruncate)
+}
+
+///|
+fn main {
+  match @env.args()[1:] {
+    [] => ()
+    ["-h"] | ["--help"] => {
+      println("Usage: moon run --target native scripts/build-pages.mbtx")
+      println("Builds the release Wasm-GC playground artifact into dist/.")
+      return
+    }
+    _ => fail("Usage: moon run --target native scripts/build-pages.mbtx")
+  }
+
+  let root_dir = find_root_dir()
+  let wasm_path = root_dir
+    .join("_build")
+    .join("wasm-gc")
+    .join("release")
+    .join("build")
+    .join("cmd")
+    .join("playground_wasm")
+    .join("playground_wasm.wasm")
+  let site_dir = root_dir.join("site")
+  let dist_dir = root_dir.join("dist")
+
+  @process.run(
+    "moon",
+    ["build", "--target", "wasm-gc", "--release"],
+    cwd=root_dir.to_string(),
+    accepted_exit_code=code => code == 0,
+  )
+  |> ignore
+
+  @fs.remove(dist_dir.to_string(), recursive=true, allow_missing=true)
+  @fs.mkdir(dist_dir.to_string(), recursive=true, allow_existing=true)
+
+  for file in ["index.html", "styles.css", "app.js"] {
+    copy_file(site_dir.join(file), dist_dir.join(file))
+  }
+  copy_file(wasm_path, dist_dir.join("chicle.wasm"))
+  @fs.write_binary(
+    dist_dir.join(".nojekyll").to_string(),
+    b"",
+    create_mode=CreateOrTruncate,
+  )
+
+  println("Built GitHub Pages artifact at \{dist_dir}")
+}

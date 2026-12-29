@@ -6,7 +6,7 @@ on:
     paths:
       - ".github/workflows/pages.yml"
       - "moon.mod"
-      - "scripts/build-pages.sh"
+      - "scripts/build-pages.mbtx"
       - "site/**"
       - "src/**"
   workflow_dispatch:
@@ -39,7 +39,7 @@ jobs:
           moon test --target all --no-render
 
       - name: Build static artifact
-        run: bash scripts/build-pages.sh
+        run: moon run --target native scripts/build-pages.mbtx
 
       - name: Configure Pages
         uses: actions/configure-pages@v6
